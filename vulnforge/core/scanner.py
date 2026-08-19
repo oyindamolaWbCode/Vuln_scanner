@@ -23,15 +23,18 @@ DEFAULT_PORTS = [
 def run_scan(target: str):
     print(f"\nScanning target: {target}\n")
 
-    open_ports = scan_ports(target, DEFAULT_PORTS)
+    results = scan_ports(target, DEFAULT_PORTS)
 
-    if not open_ports:
-        print("No open ports found.")
-        return
+    print("PORT\tSTATE\tSERVICE")
+    print("-" * 40)
 
-    print("PORT\tSERVICE")
-    print("-" * 30)
+    for result in results:
+        port = result["port"]
+        state = result["state"]
 
-    for port in open_ports:
-        service = identify_service(port)
-        print(f"{port}\t{service}")
+        if state == "OPEN":
+            service = identify_service(port)
+        else:
+            service = "-"
+
+        print(f"{port}\t{state}\t{service}")

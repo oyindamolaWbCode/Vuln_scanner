@@ -1,14 +1,19 @@
 import socket
-from typing import List
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
-def scan_port(target: str, port: int, timeout: float = 1.0) -> bool:
+def scan_port(
+    target: str,
+    port: int,
+    timeout: float = 1.0
+) -> str:
     """
-    Check whether a TCP port is accepting connections.
+    Determine the state of a TCP port.
 
     Returns:
-        True  -> port is open
-        False -> port is closed or unreachable
+        OPEN
+        CLOSED
+        FILTERED
     """
 
     try:
@@ -17,25 +22,60 @@ def scan_port(target: str, port: int, timeout: float = 1.0) -> bool:
 
             result = sock.connect_ex((target, port))
 
-            return result == 0
+            if result == 0:
+                return "OPEN"
+
+            return "CLOSED"
+
+    except socket.timeout:
+        return "FILTERED"
 
     except socket.error:
-        return False
+        return "CLOSED"
 
 
 def scan_ports(
     target: str,
-    ports: List[int],
-    timeout: float = 1.0
-) -> List[int]:
+    ports: list[int],
+    timeout: float = 1.0,
+    max_workers: int = 100
+) -> list[dict]:
     """
-    Scan multiple TCP ports and return the open ports.
+    Scan multiple TCP ports concurrently.
     """
 
-    open_ports = []
+    results = []
 
-    for port in ports:
-        if scan_port(target, port, timeout):
-            open_ports.append(port)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
 
-    return open_ports
+        futures = {
+            executor.submit(
+                scan_port,
+                target,
+                port,
+                timeout
+            ): port
+            for port in ports
+        }
+
+        for future in as_completed(futures):
+            port = futures[future]
+
+            try:
+                state = future.result()
+
+                results.append({
+                    "port": port,
+                    "state": state
+                })
+
+            except Exception:
+                results.append({
+                    "port": port,
+                    "state": "ERROR"
+                })
+
+    return sorted(
+        results,
+        key=lambda result: result["port"]
+    )
